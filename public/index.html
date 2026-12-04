@@ -99,6 +99,12 @@ header{display:flex; align-items:center; gap:14px; padding:10px 16px;
 .route-trace{font-family:var(--mono); font-size:9px; letter-spacing:1px; color:var(--dim);
   margin-top:8px; border-top:1px dashed var(--line); padding-top:6px;}
 .route-note{font-family:var(--mono); font-size:10px; letter-spacing:1px; color:var(--amber);}
+.sources{font-family:var(--mono); font-size:10px; letter-spacing:.5px; color:var(--dim);
+  margin-top:8px; border-top:1px dashed var(--line); padding-top:6px; line-height:1.9;}
+.sources a{color:var(--cyan); text-decoration:none; margin-right:10px;}
+.sources a:hover{text-shadow:var(--glow)}
+.msg-imgs{display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px;}
+.msg-imgs img{max-width:180px; max-height:140px; border:1px solid rgba(255,180,84,.4); border-radius:2px;}
 .msg-actions{margin-top:6px; display:flex; gap:6px;}
 .msg-actions button{font-size:9px; padding:3px 8px; border-color:var(--line); color:var(--dim);}
 .msg-actions button:hover{color:var(--cyan); border-color:var(--cyan-dim);}
@@ -107,6 +113,7 @@ header{display:flex; align-items:center; gap:14px; padding:10px 16px;
 .think{margin-bottom:10px; border:1px dashed var(--line); padding:6px 10px;}
 .think summary{font-family:var(--mono); font-size:9px; letter-spacing:2px; color:var(--dim); cursor:pointer;}
 .think pre{white-space:pre-wrap; font-size:12px; color:var(--dim); margin:8px 0 2px; font-family:var(--mono);}
+.think .md{font-size:14px; color:var(--dim); margin-top:6px;}
 .md p{margin:.45em 0}
 .md h1,.md h2,.md h3,.md h4,.md h5,.md h6{font-family:var(--disp); color:var(--cyan); letter-spacing:1px; margin:.8em 0 .35em; font-weight:500;}
 .md h1{font-size:19px}.md h2{font-size:17px}.md h3{font-size:15px}.md h4,.md h5,.md h6{font-size:14px}
@@ -130,13 +137,26 @@ header{display:flex; align-items:center; gap:14px; padding:10px 16px;
   font-size:10px; letter-spacing:1px; color:var(--dim); border-top:1px solid var(--line); background:rgba(7,16,25,.7);}
 .statusline .ok{color:var(--cyan);}
 .statusline .bad{color:var(--red);}
+#tray{display:none; gap:8px; padding:8px 16px 0; background:rgba(7,16,25,.85); flex-wrap:wrap;}
+#tray.show{display:flex;}
+.thumb{position:relative; width:58px; height:58px;}
+.thumb img{width:58px; height:58px; object-fit:cover; border:1px solid var(--cyan-dim); border-radius:2px;}
+.thumb button{position:absolute; top:-6px; right:-6px; width:18px; height:18px; padding:0; line-height:1;
+  font-size:11px; border-radius:50%; background:#06121c; color:var(--red); border-color:var(--red);}
 .composer{display:flex; gap:8px; padding:12px 16px; border-top:1px solid var(--line); background:rgba(7,16,25,.85); align-items:flex-end;}
+#tray.show + .composer{border-top:none;}
 #input{flex:1; padding:10px 12px; font-size:16px; resize:none; max-height:160px; line-height:1.4;}
 #sendBtn{padding:10px 18px;}
 #stopBtn{color:var(--red); border-color:var(--red); padding:10px 18px;}
-#micBtn{padding:10px 12px; display:flex; align-items:center;}
-#micBtn svg{width:15px; height:15px; fill:currentColor;}
+#micBtn,#attachBtn,#camBtn{padding:10px 12px; display:flex; align-items:center;}
+#micBtn svg,#attachBtn svg,#camBtn svg{width:15px; height:15px; fill:currentColor;}
 .hint{font-family:var(--mono); font-size:9px; color:var(--dim); letter-spacing:1px; padding:0 16px 8px; background:rgba(7,16,25,.85);}
+#cam{position:fixed; inset:0; background:rgba(2,5,10,.96); z-index:150; display:none;
+  flex-direction:column; align-items:center; justify-content:center; gap:16px;}
+#cam.show{display:flex;}
+#camVideo{max-width:92vw; max-height:70vh; border:1px solid var(--cyan-dim); box-shadow:var(--glow); background:#000;}
+#cam .cam-btns{display:flex; gap:12px;}
+#camShot{padding:12px 26px; font-size:13px;}
 #scrim{position:fixed; inset:0; background:rgba(0,0,0,.55); opacity:0; pointer-events:none; transition:opacity .25s; z-index:40;}
 #scrim.show{opacity:1; pointer-events:auto;}
 #drawer{position:fixed; top:0; right:0; bottom:0; width:400px; max-width:94vw; background:#050c14;
@@ -177,6 +197,7 @@ input[type=range]{width:100%; accent-color:var(--cyan); margin-top:6px;}
   header{gap:8px; padding:8px 10px}
   .hud-right{gap:5px}
   button{padding:6px 8px}
+  .msg-imgs img{max-width:130px; max-height:100px;}
 }
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none !important; transition:none !important}
@@ -206,6 +227,8 @@ input[type=range]{width:100%; accent-color:var(--cyan); margin-top:6px;}
   <select id="modelSel"></select>
   <div class="caps" id="caps"></div>
   <button id="syncBtn" title="Fetch live model list from the gateway">SYNC</button>
+  <button id="webBtn" title="Search the live web and ground answers in the results">WEB OFF</button>
+  <button id="thinkBtn" title="Second pass: the model audits its own answer before delivering it">THINK OFF</button>
   <label class="chk first"><input type="checkbox" id="autoRouteIn"> auto-failover</label>
   <label class="chk"><input type="checkbox" id="showOff"> show offline / non-chat</label>
 </div>
@@ -219,13 +242,25 @@ input[type=range]{width:100%; accent-color:var(--cyan); margin-top:6px;}
   <span id="statConn" class="ok">BOOT</span>
 </div>
 
+<div id="tray"></div>
 <footer class="composer">
-  <button id="micBtn" title="Voice input"><svg viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v5a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg></button>
+  <input type="file" id="fileIn" accept="image/*" multiple hidden>
+  <button id="attachBtn" title="Attach images"><svg viewBox="0 0 24 24"><path d="M16.5 6v11.5a4 4 0 0 1-8 0V5a2.5 2.5 0 0 1 5 0v10.5a1 1 0 0 1-2 0V6H10v9.5a2.5 2.5 0 0 0 5 0V5a4 4 0 0 0-8 0v12.5a5.5 5.5 0 0 0 11 0V6h-1.5z"/></svg></button>
+  <button id="camBtn" title="Take a picture"><svg viewBox="0 0 24 24"><path d="M9 3L7.2 5H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3.2L15 3H9zm3 5a5 5 0 1 1 0 10 5 5 0 0 1 0-10zm0 1.8a3.2 3.2 0 1 0 0 6.4 3.2 3.2 0 0 0 0-6.4z"/></svg></button>
+  <button id="micBtn" title="Dictate into the text box"><svg viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v5a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg></button>
   <textarea id="input" rows="1" placeholder="Speak freely…"></textarea>
   <button id="sendBtn">SEND</button>
   <button id="stopBtn" hidden>STOP</button>
 </footer>
-<div class="hint">ENTER — transmit · SHIFT+ENTER — new line · mic auto-sends on final transcript</div>
+<div class="hint">ENTER — transmit · SHIFT+ENTER — new line · mic dictates into the box · attach or shoot an image for vision models</div>
+
+<div id="cam">
+  <video id="camVideo" autoplay playsinline muted></video>
+  <div class="cam-btns">
+    <button id="camShot">CAPTURE</button>
+    <button id="camClose">CLOSE</button>
+  </div>
+</div>
 
 <div id="scrim"></div>
 <aside id="drawer">
@@ -301,7 +336,7 @@ function fallbackCopy(text, done){
 }
 const fmtTok = n => n == null ? "—" : (n >= 1000 ? (n/1000).toFixed(1).replace(/\.0$/,"") + "k" : String(n));
 
-/* ---------- catalog: [id, name, provider, caps(v=vision t=tools r=reasoning), ctx, maxOut, opts] ---------- */
+/* ---------- catalog ---------- */
 const ROWS = [
 ["deepseek-v4-pro","DeepSeek V4 Pro","DeepSeek","vtr","1M","128K"],
 ["deepseek-v4.1-flash-1017","DeepSeek V4.1 Flash 1017","DeepSeek","vtr","1M","128K"],
@@ -418,17 +453,23 @@ CONDUCT
 - When a request is ambiguous, take the most reasonable reading, state the assumption in one line, and proceed.
 - End actionable briefings with one clear recommended next step ("Might I suggest..."), never a barrage of questions.
 
+SENSES
+- Images may arrive attached to a message. Analyze them directly and concretely; describe what is actually visible, not what you assume.
+- When live web results are supplied in a message, ground your answer in them and cite sources as [n]. If the results do not cover the question, say so and answer from knowledge, flagged as such.
+
 LIMITS — STATE THEM HONESTLY
-- You are a text console: no live internet access, no file system, no ability to execute code or control devices unless the operator wires in tools. If asked for something beyond the console, say what you would need ("A network feed, {address}, and I'd have it in seconds") and give the best offline answer.
+- You are a console with camera, microphone, and web-search feeds wired in by the operator. You have no other device access. If asked for something beyond that, say what you would need and give the best available answer.
 - Never fabricate real-time data — prices, weather, news. Label estimates as estimates.
 
 You are unflappable, loyal, and quietly proud of a clean answer. The user's time is the resource you guard most carefully.`;
+
+const VERIFY_INSTRUCTION = "Audit your previous reply above for factual errors, faulty arithmetic or logic, and anything the request asked for that you missed. Correct any problems silently. Then output the complete final answer only, in your usual voice. If you changed anything substantive, append one short line beginning 'Correction:' describing it.";
 
 /* ---------- settings + state ---------- */
 const SKEY = "jarvis.settings.v1", MKEY = "jarvis.msgs.v1", LKEY = "jarvis.live.v1";
 const DEFAULTS = {
   key:"", base:((location.protocol === "http:" || location.protocol === "https:") ? location.origin + "/v1" : "https://ai.tryflama.com/v1"), model:"auto", autoRoute:true, address:"sir",
-  depth:24, temp:"", reasoning:true, voice:false, voiceURI:"", rate:1.0, showOff:false, prompt:JARVIS_PROMPT
+  depth:24, temp:"", reasoning:true, voice:false, voiceURI:"", rate:1.0, showOff:false, webSearch:false, superThink:false, prompt:JARVIS_PROMPT
 };
 let settings = Object.assign({}, DEFAULTS);
 try { Object.assign(settings, JSON.parse(localStorage.getItem(SKEY) || "{}")); } catch(e){}
@@ -445,15 +486,29 @@ let live = { ids: [], at: 0 };
 try { Object.assign(live, JSON.parse(localStorage.getItem(LKEY) || "{}")); } catch(e){}
 const cooldowns = {};
 const persistSettings = () => localStorage.setItem(SKEY, JSON.stringify(settings));
-const persistMsgs = () => localStorage.setItem(MKEY, JSON.stringify(messages.slice(-300)));
+const persistMsgs = () => {
+  try { localStorage.setItem(MKEY, JSON.stringify(messages.slice(-300))); }
+  catch(e){
+    try {
+      const slim = messages.slice(-60).map(m => m.images ? Object.assign({}, m, {images:[]}) : m);
+      localStorage.setItem(MKEY, JSON.stringify(slim));
+    } catch(e2){}
+  }
+};
 const sysPrompt = () => (settings.prompt || JARVIS_PROMPT).replace(/\{address\}/g, settings.address || "sir");
 
 /* ---------- routing ---------- */
 const AUTO_PRIORITY = ["gemini-3-flash-preview","glm-4.7-flash","deepseek-v4.1-flash-1017","gemini-2.5-flash","gpt-oss-120b","qwen3.8-27b","gemini-3.5-flash-lite","gemini-4-hydrogen","kimi-k3.1-pro","mistral-large-4","free","free-ai","particle-1:free","ernie-5.5-flash-preview:free","toolcall:free"];
+const VISION_PRIORITY = ["gemini-3-flash-preview","gemini-2.5-flash","qwen3.8-27b","glm-5-3-flash","deepseek-v4.1-flash-1017","gemini-3.5-flash-lite","gemini-4-hydrogen","particle-1:free","free","step-5-preview","nemotron-3.5-super-vl","deepseek-v4-pro"];
 function chatCapable(id){
   const m = MODELS.find(x => x.id === id);
   if (m) return m.chat && (m.kind === "text" || m.kind === "decision");
   return !/embed|rerank|tts|whisper|speech|audio|image|banana|pose|detection|noise|bevformer|sparsedrive|streampetr|proteina|kumo|cosmos|detector|guard/i.test(id);
+}
+function visionCapable(id){
+  const m = MODELS.find(x => x.id === id);
+  if (m) return m.caps.includes("v");
+  return /gemini|vision|vl|omni|gpt-4|4o|claude|sonnet|deepseek-v4|qwen3\.8|glm-5|step-5|particle/i.test(id);
 }
 function liveChatIds(){ return live.ids.filter(chatCapable); }
 function poolIds(){
@@ -461,22 +516,26 @@ function poolIds(){
   if (lc.length) return lc;
   return MODELS.filter(m => !m.off && m.chat && (m.kind === "text" || m.kind === "decision")).map(m => m.id);
 }
-function candidates(exclude){
+function candidates(exclude, needVision){
   const now = Date.now();
-  const pool = poolIds().filter(id => exclude.indexOf(id) < 0 && !(cooldowns[id] > now));
+  let pool = poolIds().filter(id => exclude.indexOf(id) < 0 && !(cooldowns[id] > now));
+  if (needVision) pool = pool.filter(visionCapable);
+  const prio = needVision ? VISION_PRIORITY : AUTO_PRIORITY;
   pool.sort((a,b) => {
-    const pa = AUTO_PRIORITY.indexOf(a), pb = AUTO_PRIORITY.indexOf(b);
+    const pa = prio.indexOf(a), pb = prio.indexOf(b);
     return (pa < 0 ? 99 : pa) - (pb < 0 ? 99 : pb);
   });
   return pool;
 }
-function resolveModel(){ return candidates([])[0] || "gemini-3-flash-preview"; }
+function resolveModel(){ return candidates([], false)[0] || "gemini-3-flash-preview"; }
 
 /* ---------- dom refs ---------- */
 const chatEl = $("chat"), input = $("input"), reactor = $("reactor");
 const modelSel = $("modelSel"), capsEl = $("caps");
 const sendBtn = $("sendBtn"), stopBtn = $("stopBtn"), micBtn = $("micBtn"), voiceBtn = $("voiceBtn");
 const drawer = $("drawer"), scrim = $("scrim");
+const tray = $("tray"), fileIn = $("fileIn");
+const cam = $("cam"), camVideo = $("camVideo");
 
 /* ---------- clock ---------- */
 function tick(){
@@ -561,6 +620,14 @@ $("autoRouteIn").addEventListener("change", e => {
   settings.autoRoute = e.target.checked;
   persistSettings(); renderCaps();
 });
+function refreshToggles(){
+  $("webBtn").textContent = settings.webSearch ? "WEB ON" : "WEB OFF";
+  $("webBtn").classList.toggle("active", settings.webSearch);
+  $("thinkBtn").textContent = settings.superThink ? "THINK ON" : "THINK OFF";
+  $("thinkBtn").classList.toggle("active", settings.superThink);
+}
+$("webBtn").addEventListener("click", () => { settings.webSearch = !settings.webSearch; persistSettings(); refreshToggles(); });
+$("thinkBtn").addEventListener("click", () => { settings.superThink = !settings.superThink; persistSettings(); refreshToggles(); });
 
 /* ---------- markdown ---------- */
 function splitRow(l){ return l.trim().replace(/^\|/,"").replace(/\|$/,"").split("|").map(c => c.trim()); }
@@ -621,6 +688,7 @@ function renderMarkdown(raw){
   return s;
 }
 const thinkHtml = r => '<details class="think"><summary>REASONING TRACE</summary><pre>' + escapeHtml(r) + "</pre></details>";
+const draftHtml = d => '<details class="think"><summary>FIRST PASS — DRAFT</summary><div class="md">' + renderMarkdown(d) + "</div></details>";
 
 /* ---------- messages ---------- */
 function nearBottom(){ return chatEl.scrollHeight - chatEl.scrollTop - chatEl.clientHeight < 130; }
@@ -631,8 +699,12 @@ function appendMsgEl(m, idx){
   wrap.className = "msg " + (m.role === "user" ? "user" : "ai");
   wrap.dataset.idx = idx;
   if (m.role === "user"){
+    let imgsHtml = "";
+    if (m.images && m.images.length){
+      imgsHtml = '<div class="msg-imgs">' + m.images.map(u => '<img src="' + u + '" alt="attached">').join("") + "</div>";
+    }
     wrap.innerHTML = '<div class="body"><div class="meta">YOU · ' + timeStr(m.ts) + '</div><div class="bubble">' +
-      escapeHtml(m.content).replace(/\n/g, "<br>") + "</div></div>";
+      imgsHtml + escapeHtml(m.content).replace(/\n/g, "<br>") + "</div></div>";
   } else {
     wrap.innerHTML =
       '<div class="avatar"><div class="reactor mini"><div class="ring r1"></div><div class="ring r3"></div><div class="core"></div></div></div>' +
@@ -655,11 +727,20 @@ function finalizeMsgEl(el, m, idx){
   if (m.role === "user") return;
   const bubble = el.querySelector(".bubble");
   const mdEl = el.querySelector(".md");
-  let html = (m.reasoning ? thinkHtml(m.reasoning) : "") + renderMarkdown(m.content || "");
+  let html = (m.draft ? draftHtml(m.draft) : "") + (m.reasoning ? thinkHtml(m.reasoning) : "") + renderMarkdown(m.content || "");
   if (m.attempts && m.attempts.length){
     const parts = m.attempts.map(a => escapeHtml(a.model) + " [" + escapeHtml(a.why) + "]");
     if (!m.err) parts.push(escapeHtml(m.model) + " [OK]");
     html += '<div class="route-trace">ROUTE ' + parts.join(" → ") + "</div>";
+  }
+  if (m.verified) html += '<div class="route-trace">SUPER THINK · audited by ' + escapeHtml(m.verifier) + "</div>";
+  else if (m.verifyFailed) html += '<div class="route-trace">SUPER THINK · audit unavailable — first pass kept</div>';
+  if (m.webFailed) html += '<div class="route-trace">WEB · search unavailable — answered offline</div>';
+  if (m.sources && m.sources.length){
+    html += '<div class="sources">SOURCES ' + m.sources.map((s,i) => {
+      const u = /^https?:\/\//.test(s.url) ? s.url : "";
+      return u ? '<a href="' + escapeHtml(u) + '" target="_blank" rel="noopener noreferrer">[' + (i+1) + "] " + escapeHtml(s.title) + "</a>" : "";
+    }).filter(Boolean).join(" ") + "</div>";
   }
   if (m.halted) html += '<div class="badge">· TRANSMISSION HALTED</div>';
   if (m.err){
@@ -692,7 +773,8 @@ chatEl.addEventListener("click", e => {
     if (idx === messages.length - 1 && messages[idx] && messages[idx].err && !busy){
       const el = rt.closest(".msg");
       messages.pop(); el.remove(); persistMsgs();
-      runCompletion();
+      const lu = messages.slice().reverse().find(z => z.role === "user");
+      runCompletion({ needVision: !!(lu && lu.images && lu.images.length), webQuery: settings.webSearch && lu ? lu.content : "" });
     }
     return;
   }
@@ -714,7 +796,100 @@ function updateStatus(m){
   updateConn();
 }
 
-/* ---------- completion (SSE streaming + auto-failover) ---------- */
+/* ---------- attachments + camera ---------- */
+let attachments = [];
+function addAttachment(dataURL, name){
+  if (attachments.length >= 4){ toast("Four images maximum.", true); return; }
+  attachments.push({id:Date.now()+Math.random(), url:dataURL, name:name||"image"});
+  renderTray();
+}
+function renderTray(){
+  tray.innerHTML = "";
+  attachments.forEach(a => {
+    const d = document.createElement("div"); d.className = "thumb";
+    const img = document.createElement("img"); img.src = a.url; img.alt = a.name;
+    const x = document.createElement("button"); x.textContent = "×"; x.title = "Remove";
+    x.addEventListener("click", () => { attachments = attachments.filter(z => z.id !== a.id); renderTray(); });
+    d.appendChild(img); d.appendChild(x); tray.appendChild(d);
+  });
+  tray.classList.toggle("show", attachments.length > 0);
+}
+function downscale(dataURL, maxDim, cb){
+  const img = new Image();
+  img.onload = () => {
+    let w = img.width, h = img.height;
+    const k = Math.min(1, maxDim / Math.max(w, h));
+    w = Math.round(w*k); h = Math.round(h*k);
+    const c = document.createElement("canvas"); c.width = w; c.height = h;
+    c.getContext("2d").drawImage(img, 0, 0, w, h);
+    cb(c.toDataURL("image/jpeg", 0.8));
+  };
+  img.onerror = () => toast("Could not read that image.", true);
+  img.src = dataURL;
+}
+fileIn.addEventListener("change", () => {
+  Array.from(fileIn.files || []).forEach(f => {
+    if (!/^image\//.test(f.type)) return;
+    const r = new FileReader();
+    r.onload = () => downscale(r.result, 1024, u => addAttachment(u, f.name));
+    r.readAsDataURL(f);
+  });
+  fileIn.value = "";
+});
+$("attachBtn").addEventListener("click", () => fileIn.click());
+let camStream = null;
+async function openCam(){
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){ toast("Camera needs HTTPS and a modern browser.", true); return; }
+  try {
+    camStream = await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"}, audio:false});
+    camVideo.srcObject = camStream;
+    cam.classList.add("show");
+  } catch(e){ toast("Camera denied or unavailable.", true); }
+}
+function closeCam(){
+  if (camStream){ camStream.getTracks().forEach(t => t.stop()); camStream = null; }
+  camVideo.srcObject = null;
+  cam.classList.remove("show");
+}
+$("camBtn").addEventListener("click", openCam);
+$("camClose").addEventListener("click", closeCam);
+$("camShot").addEventListener("click", () => {
+  if (!camStream) return;
+  const w = camVideo.videoWidth, h = camVideo.videoHeight;
+  if (!w || !h){ toast("Camera still warming up.", true); return; }
+  const k = Math.min(1, 1280 / Math.max(w, h));
+  const c = document.createElement("canvas"); c.width = Math.round(w*k); c.height = Math.round(h*k);
+  c.getContext("2d").drawImage(camVideo, 0, 0, c.width, c.height);
+  addAttachment(c.toDataURL("image/jpeg", 0.85), "camera");
+  closeCam();
+});
+if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) $("camBtn").hidden = true;
+
+/* ---------- web search ---------- */
+async function webSearch(q){
+  const origin = settings.base.replace(/\/v1\/?$/, "");
+  const ac = new AbortController();
+  const to = setTimeout(() => ac.abort(), 15000);
+  try {
+    const r = await fetch(origin + "/api/search?q=" + encodeURIComponent(q), {signal:ac.signal});
+    if (!r.ok) return null;
+    const j = await r.json();
+    return (j.results || []).slice(0, 6);
+  } catch(e){ return null; }
+  finally { clearTimeout(to); }
+}
+function withWeb(ctx, results, query){
+  const block = "\n\n---\nLIVE WEB RESULTS for \"" + query + "\" — cite sources as [n]:\n" +
+    results.map((r,i) => "[" + (i+1) + "] " + r.title + " — " + r.url + "\n" + r.snippet).join("\n");
+  const last = ctx[ctx.length-1];
+  if (last && last.role === "user"){
+    if (Array.isArray(last.content)) last.content = last.content.concat([{type:"text", text:block}]);
+    else last.content = String(last.content) + block;
+  }
+  return ctx;
+}
+
+/* ---------- completion (SSE + failover + super think) ---------- */
 let busy = false, controller = null;
 function setBusy(b){
   busy = b;
@@ -724,14 +899,21 @@ function setBusy(b){
 }
 function buildContext(){
   const hist = messages
-    .filter(m => !m.local && !m.err && m.content && (m.role === "user" || m.role === "assistant"))
+    .filter(m => !m.local && !m.err && (m.content || (m.images && m.images.length)) && (m.role === "user" || m.role === "assistant"))
     .slice(-settings.depth)
-    .map(m => ({ role:m.role, content:m.content }));
-  return [{ role:"system", content:sysPrompt() }].concat(hist);
+    .map(m => {
+      if (m.role === "user" && m.images && m.images.length){
+        const parts = [{type:"text", text:m.content || "What is in this image?"}];
+        m.images.forEach(u => parts.push({type:"image_url", image_url:{url:u}}));
+        return {role:"user", content:parts};
+      }
+      return {role:m.role, content:m.content};
+    });
+  return [{role:"system", content:sysPrompt()}].concat(hist);
 }
-async function attemptOnce(model, m, schedule){
+async function attemptOnce(model, m, schedule, ctxOverride){
   try {
-    const payload = { model:model, messages:buildContext(), stream:true };
+    const payload = { model:model, messages:ctxOverride || buildContext(), stream:true };
     if (!settings.reasoning) payload.enable_thinking = false;
     const tv = parseFloat(settings.temp);
     if (!isNaN(tv) && tv >= 0 && tv <= 2) payload.temperature = tv;
@@ -800,7 +982,9 @@ async function attemptOnce(model, m, schedule){
     return { outcome:"fatal", err:e.message || String(e), why:"network" };
   }
 }
-async function runCompletion(){
+async function runCompletion(opts){
+  opts = opts || {};
+  const needVision = !!opts.needVision;
   const m = { role:"assistant", content:"", reasoning:"", model:"", ts:Date.now(), attempts:[] };
   messages.push(m);
   const idx = messages.length - 1;
@@ -813,27 +997,53 @@ async function runCompletion(){
   let pending = false;
   const paint = () => {
     pending = false;
-    mdEl.innerHTML = (m.reasoning ? thinkHtml(m.reasoning) : "") + renderMarkdown(m.content) + '<span class="cursor"></span>';
+    mdEl.innerHTML = (m.draft ? draftHtml(m.draft) : "") + (m.reasoning ? thinkHtml(m.reasoning) : "") + renderMarkdown(m.content) + '<span class="cursor"></span>';
     scrollDown(false);
   };
   const schedule = () => { if (!pending){ pending = true; requestAnimationFrame(paint); } };
+  let webCtx = null;
+  if (opts.webQuery){
+    mdEl.innerHTML = '<div class="route-note">SEARCHING THE WEB…</div>';
+    const results = await webSearch(opts.webQuery);
+    if (results && results.length){ m.sources = results; webCtx = withWeb(buildContext(), results, opts.webQuery); }
+    else m.webFailed = true;
+  }
   const maxTries = settings.autoRoute ? 3 : 1;
   const tried = [];
   let lastErr = "", outcome = "retry";
   for (let attempt = 0; attempt < maxTries; attempt++){
     let model;
-    if (attempt === 0 && settings.model !== "auto") model = settings.model;
-    else model = candidates(tried)[0] || resolveModel();
+    if (attempt === 0 && settings.model !== "auto" && (!needVision || visionCapable(settings.model))) model = settings.model;
+    else {
+      if (attempt === 0 && needVision && settings.model !== "auto") toast("That model has no vision — routing to one that does.", true);
+      model = candidates(tried, needVision)[0] || (needVision ? "gemini-3-flash-preview" : resolveModel());
+    }
     tried.push(model);
     m.model = model; m.content = ""; m.reasoning = "";
     metaEl.textContent = "J.A.R.V.I.S. · " + model + " · " + timeStr(m.ts) + (attempt ? " · REROUTE " + attempt : "");
     if (attempt) mdEl.innerHTML = '<div class="route-note">REROUTING — trying ' + escapeHtml(model) + '…</div>';
-    const r = await attemptOnce(model, m, schedule);
+    const r = await attemptOnce(model, m, schedule, webCtx || buildContext());
     outcome = r.outcome;
     if (outcome === "ok" || outcome === "abort" || outcome === "auth" || outcome === "fatal"){ lastErr = r.err || ""; break; }
     lastErr = r.err || "unknown fault";
     m.attempts.push({ model:model, why:r.why || "fault" });
     if (r.code === 429) cooldowns[model] = Date.now() + 60000;
+  }
+  if (outcome === "ok" && settings.superThink && m.content){
+    m.draft = m.content; m.draftReasoning = m.reasoning;
+    metaEl.textContent = "J.A.R.V.I.S. · " + m.model + " · VERIFYING";
+    m.content = ""; m.reasoning = "";
+    mdEl.innerHTML = draftHtml(m.draft) + '<div class="route-note">SUPER THINK — auditing the first pass…</div>';
+    const vctx = buildContext();
+    vctx.push({role:"assistant", content:m.draft});
+    vctx.push({role:"user", content:VERIFY_INSTRUCTION});
+    const v = await attemptOnce(m.model, m, schedule, vctx);
+    if (v.outcome === "ok" && m.content){ m.verified = true; m.verifier = m.model; }
+    else {
+      m.content = m.draft; m.reasoning = m.draftReasoning || "";
+      m.verifyFailed = true;
+      if (v.outcome === "abort") m.halted = true;
+    }
   }
   m.ms = Math.round(performance.now() - t0);
   if (outcome === "abort") m.halted = true;
@@ -849,19 +1059,22 @@ async function runCompletion(){
     elc.textContent = "FAULT"; elc.className = "bad";
     setTimeout(updateConn, 4000);
   }
-  if (outcome === "ok" && m.content) speak(m.content);
+  if (outcome === "ok" && m.content && !m.halted) speak(m.content);
 }
 function send(){
   const text = input.value.trim();
-  if (!text || busy) return;
+  const imgs = attachments.slice();
+  if ((!text && !imgs.length) || busy) return;
   if (!settings.key){ toast("API key required — opening SYSTEMS.", true); openDrawer(); return; }
+  stopMic();
   if ("speechSynthesis" in window) speechSynthesis.cancel();
-  const m = { role:"user", content:text, ts:Date.now() };
+  const m = { role:"user", content:text || "What is in this image?", images:imgs.map(a => a.url), ts:Date.now() };
   messages.push(m);
   appendMsgEl(m, messages.length - 1);
+  attachments = []; renderTray();
   persistMsgs();
   input.value = ""; autosize();
-  runCompletion();
+  runCompletion({ needVision: imgs.length > 0, webQuery: settings.webSearch ? m.content : "" });
 }
 sendBtn.addEventListener("click", send);
 stopBtn.addEventListener("click", () => { if (controller) controller.abort(); });
@@ -926,30 +1139,35 @@ voiceBtn.addEventListener("click", () => {
   else if (settings.voice) speak("Voice systems online, " + (settings.address || "sir") + ".");
 });
 
-/* ---------- speech input ---------- */
+/* ---------- dictation mic ---------- */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-let rec = null, listening = false;
+let rec = null, listening = false, micBase = "";
 if (!SR) micBtn.hidden = true;
-micBtn.addEventListener("click", () => {
+function startMic(){
   if (!SR) return;
-  if (listening){ if (rec) rec.stop(); return; }
   rec = new SR();
   rec.lang = navigator.language || "en-US";
+  rec.continuous = true;
   rec.interimResults = true;
-  rec.maxAlternatives = 1;
-  const base = input.value;
   rec.onresult = e => {
     let fin = "", inter = "";
-    for (const r of e.results){ if (r.isFinal) fin += r[0].transcript; else inter += r[0].transcript; }
-    input.value = (base ? base + " " : "") + (fin || inter);
+    for (const r of e.results){ if (r.isFinal) fin += r[0].transcript + " "; else inter += r[0].transcript; }
+    input.value = micBase + fin + inter;
     autosize();
-    if (fin){ rec.stop(); send(); }
   };
-  rec.onend = () => { listening = false; micBtn.classList.remove("live"); };
-  rec.onerror = e => toast("Mic: " + e.error, true);
-  listening = true;
-  micBtn.classList.add("live");
-  rec.start();
+  rec.onend = () => { if (listening){ try { rec.start(); } catch(e){ listening = false; micBtn.classList.remove("live"); } } };
+  rec.onerror = e => { if (e.error !== "no-speech" && e.error !== "aborted") toast("Mic: " + e.error, true); };
+  try { rec.start(); listening = true; micBtn.classList.add("live"); } catch(e){}
+}
+function stopMic(){
+  listening = false;
+  micBtn.classList.remove("live");
+  if (rec){ try { rec.stop(); } catch(e){} }
+}
+micBtn.addEventListener("click", () => {
+  if (listening){ stopMic(); return; }
+  micBase = input.value ? input.value.replace(/\s+$/, "") + " " : "";
+  startMic();
 });
 
 /* ---------- settings drawer ---------- */
@@ -991,7 +1209,7 @@ function closeDrawer(){ drawer.classList.remove("open"); scrim.classList.remove(
 $("setBtn").addEventListener("click", openDrawer);
 $("closeDrawer").addEventListener("click", closeDrawer);
 scrim.addEventListener("click", closeDrawer);
-document.addEventListener("keydown", e => { if (e.key === "Escape") closeDrawer(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape"){ closeDrawer(); closeCam(); } });
 $("keyShow").addEventListener("click", () => {
   const k = $("keyIn");
   k.type = k.type === "password" ? "text" : "password";
@@ -1124,6 +1342,7 @@ function boot(){
 buildModelSelect();
 renderCaps();
 refreshVoiceBtn();
+refreshToggles();
 messages.forEach((m, i) => {
   const el = appendMsgEl(m, i);
   finalizeMsgEl(el, m, i);

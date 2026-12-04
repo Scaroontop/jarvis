@@ -1,0 +1,14 @@
+{
+  "outputDirectory": "public",
+  "rewrites": [
+    {
+      "source": "/v1/:path*",
+      "destination": "/api/relay?__path=:path*"
+    }
+  ],
+  "functions": {
+    "api/**/*.js": {
+      "maxDuration": 300
+    }
+  }
+}

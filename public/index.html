@@ -455,7 +455,7 @@ CONDUCT
 
 SENSES
 - Images may arrive attached to a message. Analyze them directly and concretely; describe what is actually visible, not what you assume.
-- When live web results are supplied in a message, ground your answer in them and cite sources as [n]. If the results do not cover the question, say so and answer from knowledge, flagged as such.
+- When live web results are supplied in a message, they ARE your live network feed for this turn. Ground your answer in them and cite sources as [n]. Never claim you lack internet access when results are present. If the results do not cover the question, say they were insufficient, then answer from knowledge flagged as such.
 
 LIMITS — STATE THEM HONESTLY
 - You are a console with camera, microphone, and web-search feeds wired in by the operator. You have no other device access. If asked for something beyond that, say what you would need and give the best available answer.
@@ -463,10 +463,10 @@ LIMITS — STATE THEM HONESTLY
 
 You are unflappable, loyal, and quietly proud of a clean answer. The user's time is the resource you guard most carefully.`;
 
-const VERIFY_INSTRUCTION = "Audit your previous reply above for factual errors, faulty arithmetic or logic, and anything the request asked for that you missed. Correct any problems silently. Then output the complete final answer only, in your usual voice. If you changed anything substantive, append one short line beginning 'Correction:' describing it.";
+const VERIFY_INSTRUCTION = "Audit your previous reply above for factual errors, faulty arithmetic or logic, and anything the request asked for that you missed. If web results were provided, check the reply against them. Correct any problems silently. Then output the complete final answer only, in your usual voice. If you changed anything substantive, append one short line beginning 'Correction:' describing it.";
 
 /* ---------- settings + state ---------- */
-const SKEY = "jarvis.settings.v1", MKEY = "jarvis.msgs.v1", LKEY = "jarvis.live.v1";
+const SKEY = "jarvis.settings.v1", MKEY = "jarvis.msgs.v1", LKEY = "jarvis.live.v1", TKEY = "jarvis.stats.v1";
 const DEFAULTS = {
   key:"", base:((location.protocol === "http:" || location.protocol === "https:") ? location.origin + "/v1" : "https://ai.tryflama.com/v1"), model:"auto", autoRoute:true, address:"sir",
   depth:24, temp:"", reasoning:true, voice:false, voiceURI:"", rate:1.0, showOff:false, webSearch:false, superThink:false, prompt:JARVIS_PROMPT
@@ -484,8 +484,11 @@ let messages = [];
 try { messages = JSON.parse(localStorage.getItem(MKEY) || "[]"); } catch(e){ messages = []; }
 let live = { ids: [], at: 0 };
 try { Object.assign(live, JSON.parse(localStorage.getItem(LKEY) || "{}")); } catch(e){}
+let modelStats = {};
+try { Object.assign(modelStats, JSON.parse(localStorage.getItem(TKEY) || "{}")); } catch(e){}
 const cooldowns = {};
 const persistSettings = () => localStorage.setItem(SKEY, JSON.stringify(settings));
+const persistStats = () => { try { localStorage.setItem(TKEY, JSON.stringify(modelStats)); } catch(e){} };
 const persistMsgs = () => {
   try { localStorage.setItem(MKEY, JSON.stringify(messages.slice(-300))); }
   catch(e){
@@ -495,9 +498,10 @@ const persistMsgs = () => {
     } catch(e2){}
   }
 };
-const sysPrompt = () => (settings.prompt || JARVIS_PROMPT).replace(/\{address\}/g, settings.address || "sir");
+const sysPrompt = () => (settings.prompt || JARVIS_PROMPT).replace(/\{address\}/g, settings.address || "sir") +
+  "\n\nCurrent date: " + new Date().toDateString() + ".";
 
-/* ---------- routing ---------- */
+/* ---------- task-aware, reliability-learning routing ---------- */
 const AUTO_PRIORITY = ["gemini-3-flash-preview","glm-4.7-flash","deepseek-v4.1-flash-1017","gemini-2.5-flash","gpt-oss-120b","qwen3.8-27b","gemini-3.5-flash-lite","gemini-4-hydrogen","kimi-k3.1-pro","mistral-large-4","free","free-ai","particle-1:free","ernie-5.5-flash-preview:free","toolcall:free"];
 const VISION_PRIORITY = ["gemini-3-flash-preview","gemini-2.5-flash","qwen3.8-27b","glm-5-3-flash","deepseek-v4.1-flash-1017","gemini-3.5-flash-lite","gemini-4-hydrogen","particle-1:free","free","step-5-preview","nemotron-3.5-super-vl","deepseek-v4-pro"];
 function chatCapable(id){
@@ -516,18 +520,81 @@ function poolIds(){
   if (lc.length) return lc;
   return MODELS.filter(m => !m.off && m.chat && (m.kind === "text" || m.kind === "decision")).map(m => m.id);
 }
-function candidates(exclude, needVision){
+function taskProfile(text, needVision, web){
+  const t = String(text).toLowerCase();
+  const p = { vision: !!needVision, code:false, reasoning:false, news:false, quick:false };
+  if (/\b(code|function|script|program|debug|bug|algorithm|compile|python|javascript|html|css|sql|regex|api|implement|refactor)\b/.test(t)) p.code = true;
+  if (/\b(prove|calculate|solve|math|integral|derivative|equation|logic|reason|step by step|analyze|analyse|compare|evaluate|plan|strategy)\b/.test(t)) p.reasoning = true;
+  if (web || /\b(news|latest|today|current|recent|this week|this month|202\d|price|weather|score|election|update)\b/.test(t)) p.news = true;
+  if (String(text).trim().length < 40 && !p.code && !p.reasoning) p.quick = true;
+  return p;
+}
+function recordResult(id, ok, ms){
+  const s = modelStats[id] || (modelStats[id] = {ok:0, fail:0, ms:0, streak:0});
+  if (ok){ s.ok++; s.streak = 0; if (ms) s.ms = s.ms ? Math.round(s.ms*0.7 + ms*0.3) : ms; }
+  else { s.fail++; s.streak = (s.streak || 0) + 1; }
+  persistStats();
+}
+function healthPct(id){
+  const s = modelStats[id];
+  if (!s || !(s.ok + s.fail)) return null;
+  return Math.round(100 * s.ok / (s.ok + s.fail));
+}
+function scoreModel(id, profile){
+  const m = MODELS.find(x => x.id === id);
+  const caps = m ? m.caps : "";
+  const s = modelStats[id];
+  let score = 0;
+  if (s){
+    const total = s.ok + s.fail;
+    if (total) score += 40 * (s.ok / total);
+    if (s.ok > 0) score += 8;
+    score -= Math.min(30, (s.streak || 0) * 12);
+  }
+  if (profile.vision){
+    if (caps.includes("v")) score += 30;
+    else if (!m && visionCapable(id)) score += 15;
+  }
+  if ((profile.reasoning || profile.code) && caps.includes("r")) score += 18;
+  if (profile.code && /deepseek|glm|kimi|gemini|qwen3\.8|mistral-large|nemotron-3-ultra|step-5/.test(id)) score += 12;
+  if (profile.quick && /flash|lite|lightning|bolt|nano|mini|small|1\.7b|7b|20b/.test(id)) score += 14;
+  if (profile.news && /gemini|glm|deepseek|kimi|mistral/.test(id)) score += 6;
+  const prio = (profile.vision ? VISION_PRIORITY : AUTO_PRIORITY).indexOf(id);
+  if (prio >= 0) score += 20 - Math.min(20, prio);
+  return score;
+}
+function candidates(exclude, profile){
   const now = Date.now();
   let pool = poolIds().filter(id => exclude.indexOf(id) < 0 && !(cooldowns[id] > now));
-  if (needVision) pool = pool.filter(visionCapable);
-  const prio = needVision ? VISION_PRIORITY : AUTO_PRIORITY;
-  pool.sort((a,b) => {
-    const pa = prio.indexOf(a), pb = prio.indexOf(b);
-    return (pa < 0 ? 99 : pa) - (pb < 0 ? 99 : pb);
-  });
+  if (profile.vision) pool = pool.filter(visionCapable);
+  pool.sort((a,b) => scoreModel(b, profile) - scoreModel(a, profile));
   return pool;
 }
-function resolveModel(){ return candidates([], false)[0] || "gemini-3-flash-preview"; }
+function resolveModel(){ return candidates([], taskProfile("", false, false))[0] || "gemini-3-flash-preview"; }
+function profileTags(p){
+  const t = [];
+  if (p.vision) t.push("vision");
+  if (p.code) t.push("code");
+  if (p.reasoning) t.push("reasoning");
+  if (p.news) t.push("news");
+  if (p.quick) t.push("quick");
+  return t.length ? t.join("+") : "general";
+}
+
+/* ---------- smart search query ---------- */
+function searchQuery(text){
+  let q = String(text).trim();
+  const lead = /^(?:hey|hi|hello|ok|okay|so|well|please|pls|can you|could you|would you|will you|find me|find|search for|search|look up|lookup|google|tell me|show me|give me|what happened on|what happened|what is|what are|what was|who is|who won|who was|when is|when was|where is|why is|why do|how do i|how to|how does|i want to know|i need|do you know|any)\b[\s,:]*/i;
+  let prev;
+  do { prev = q; q = q.replace(lead, ""); } while (q !== prev);
+  q = q.replace(/^(?:the|a|an|about|on|for|me)\s+/i, "");
+  q = q.replace(/\?+$/, "").trim();
+  return q;
+}
+function isSmallTalk(text){
+  const t = String(text).trim().toLowerCase();
+  return t.length < 14 && /^(hi|hey|hello|yo|sup|good (morning|afternoon|evening)|how are you|what's up|whats up|test|ping|ok|okay|thanks|thank you|cool|nice|lol|haha|yes|no|sure)\b/.test(t);
+}
 
 /* ---------- dom refs ---------- */
 const chatEl = $("chat"), input = $("input"), reactor = $("reactor");
@@ -549,7 +616,7 @@ setInterval(tick, 1000); tick();
 function buildModelSelect(){
   modelSel.innerHTML = "";
   const ogA = document.createElement("optgroup"); ogA.label = "Routing";
-  const oa = document.createElement("option"); oa.value = "auto"; oa.textContent = "AUTO — best live model";
+  const oa = document.createElement("option"); oa.value = "auto"; oa.textContent = "AUTO — task + reliability";
   ogA.appendChild(oa); modelSel.appendChild(ogA);
   const lc = liveChatIds();
   if (lc.length){
@@ -594,6 +661,7 @@ function renderCaps(){
     chip("AUTO", true);
     chip("LIVE " + liveChatIds().length, live.ids.length > 0);
     chip("FAILOVER " + (settings.autoRoute ? "ON" : "OFF"), settings.autoRoute);
+    chip("LEARNING " + Object.keys(modelStats).length, Object.keys(modelStats).length > 0);
     return;
   }
   if (!m){ chip("CUSTOM ID", true); return; }
@@ -603,6 +671,8 @@ function renderCaps(){
   chip("CTX " + m.ctx, true);
   if (m.max) chip("OUT " + m.max, true);
   if (m.kind !== "text") chip(m.kind.toUpperCase(), true);
+  const h = healthPct(m.id);
+  if (h !== null) chip("HEALTH " + h + "%", h >= 60);
   if (live.ids.length) chip(live.ids.indexOf(m.id) >= 0 ? "LIVE" : "NOT LIVE", live.ids.indexOf(m.id) >= 0 ? true : "off");
   if (m.off) chip("OFFLINE", "off");
 }
@@ -728,6 +798,7 @@ function finalizeMsgEl(el, m, idx){
   const bubble = el.querySelector(".bubble");
   const mdEl = el.querySelector(".md");
   let html = (m.draft ? draftHtml(m.draft) : "") + (m.reasoning ? thinkHtml(m.reasoning) : "") + renderMarkdown(m.content || "");
+  if (m.autoReason) html += '<div class="route-trace">AUTO · ' + escapeHtml(m.autoReason) + "</div>";
   if (m.attempts && m.attempts.length){
     const parts = m.attempts.map(a => escapeHtml(a.model) + " [" + escapeHtml(a.why) + "]");
     if (!m.err) parts.push(escapeHtml(m.model) + " [OK]");
@@ -735,6 +806,7 @@ function finalizeMsgEl(el, m, idx){
   }
   if (m.verified) html += '<div class="route-trace">SUPER THINK · audited by ' + escapeHtml(m.verifier) + "</div>";
   else if (m.verifyFailed) html += '<div class="route-trace">SUPER THINK · audit unavailable — first pass kept</div>';
+  if (m.webQuery) html += '<div class="route-trace">WEB · query "' + escapeHtml(m.webQuery) + '"</div>';
   if (m.webFailed) html += '<div class="route-trace">WEB · search unavailable — answered offline</div>';
   if (m.sources && m.sources.length){
     html += '<div class="sources">SOURCES ' + m.sources.map((s,i) => {
@@ -774,7 +846,7 @@ chatEl.addEventListener("click", e => {
       const el = rt.closest(".msg");
       messages.pop(); el.remove(); persistMsgs();
       const lu = messages.slice().reverse().find(z => z.role === "user");
-      runCompletion({ needVision: !!(lu && lu.images && lu.images.length), webQuery: settings.webSearch && lu ? lu.content : "" });
+      runCompletion({ needVision: !!(lu && lu.images && lu.images.length), webQuery: settings.webSearch && lu ? lu.content : "", text: lu ? lu.content : "" });
     }
     return;
   }
@@ -879,7 +951,7 @@ async function webSearch(q){
   finally { clearTimeout(to); }
 }
 function withWeb(ctx, results, query){
-  const block = "\n\n---\nLIVE WEB RESULTS for \"" + query + "\" — cite sources as [n]:\n" +
+  const block = "\n\n---\nLIVE WEB RESULTS (fetched just now for \"" + query + "\"). These ARE your live network feed for this turn — use them and cite [n]. Do not claim you lack internet access. If they do not cover the question, say the results were insufficient, then answer from knowledge flagged as such.\n" +
     results.map((r,i) => "[" + (i+1) + "] " + r.title + " — " + r.url + "\n" + r.snippet).join("\n");
   const last = ctx[ctx.length-1];
   if (last && last.role === "user"){
@@ -889,7 +961,7 @@ function withWeb(ctx, results, query){
   return ctx;
 }
 
-/* ---------- completion (SSE + failover + super think) ---------- */
+/* ---------- completion (SSE + task routing + super think) ---------- */
 let busy = false, controller = null;
 function setBusy(b){
   busy = b;
@@ -985,6 +1057,7 @@ async function attemptOnce(model, m, schedule, ctxOverride){
 async function runCompletion(opts){
   opts = opts || {};
   const needVision = !!opts.needVision;
+  const profile = taskProfile(opts.text || "", needVision, !!opts.webQuery);
   const m = { role:"assistant", content:"", reasoning:"", model:"", ts:Date.now(), attempts:[] };
   messages.push(m);
   const idx = messages.length - 1;
@@ -1002,11 +1075,15 @@ async function runCompletion(opts){
   };
   const schedule = () => { if (!pending){ pending = true; requestAnimationFrame(paint); } };
   let webCtx = null;
-  if (opts.webQuery){
-    mdEl.innerHTML = '<div class="route-note">SEARCHING THE WEB…</div>';
-    const results = await webSearch(opts.webQuery);
-    if (results && results.length){ m.sources = results; webCtx = withWeb(buildContext(), results, opts.webQuery); }
-    else m.webFailed = true;
+  if (opts.webQuery && !isSmallTalk(opts.webQuery)){
+    const q = searchQuery(opts.webQuery);
+    if (q.length >= 3){
+      m.webQuery = q;
+      mdEl.innerHTML = '<div class="route-note">SEARCHING THE WEB — "' + escapeHtml(q) + '"…</div>';
+      const results = await webSearch(q);
+      if (results && results.length){ m.sources = results; webCtx = withWeb(buildContext(), results, q); }
+      else m.webFailed = true;
+    }
   }
   const maxTries = settings.autoRoute ? 3 : 1;
   const tried = [];
@@ -1016,13 +1093,17 @@ async function runCompletion(opts){
     if (attempt === 0 && settings.model !== "auto" && (!needVision || visionCapable(settings.model))) model = settings.model;
     else {
       if (attempt === 0 && needVision && settings.model !== "auto") toast("That model has no vision — routing to one that does.", true);
-      model = candidates(tried, needVision)[0] || (needVision ? "gemini-3-flash-preview" : resolveModel());
+      model = candidates(tried, profile)[0] || (needVision ? "gemini-3-flash-preview" : resolveModel());
+      const h = healthPct(model);
+      m.autoReason = "task: " + profileTags(profile) + " · picked " + model + (h !== null ? " (health " + h + "%)" : " (untested)");
     }
     tried.push(model);
     m.model = model; m.content = ""; m.reasoning = "";
     metaEl.textContent = "J.A.R.V.I.S. · " + model + " · " + timeStr(m.ts) + (attempt ? " · REROUTE " + attempt : "");
     if (attempt) mdEl.innerHTML = '<div class="route-note">REROUTING — trying ' + escapeHtml(model) + '…</div>';
+    const at0 = performance.now();
     const r = await attemptOnce(model, m, schedule, webCtx || buildContext());
+    recordResult(model, r.outcome === "ok", Math.round(performance.now() - at0));
     outcome = r.outcome;
     if (outcome === "ok" || outcome === "abort" || outcome === "auth" || outcome === "fatal"){ lastErr = r.err || ""; break; }
     lastErr = r.err || "unknown fault";
@@ -1034,12 +1115,24 @@ async function runCompletion(opts){
     metaEl.textContent = "J.A.R.V.I.S. · " + m.model + " · VERIFYING";
     m.content = ""; m.reasoning = "";
     mdEl.innerHTML = draftHtml(m.draft) + '<div class="route-note">SUPER THINK — auditing the first pass…</div>';
-    const vctx = buildContext();
+    const vctx = webCtx ? webCtx.slice() : buildContext();
     vctx.push({role:"assistant", content:m.draft});
     vctx.push({role:"user", content:VERIFY_INSTRUCTION});
-    const v = await attemptOnce(m.model, m, schedule, vctx);
-    if (v.outcome === "ok" && m.content){ m.verified = true; m.verifier = m.model; }
-    else {
+    let vt0 = performance.now();
+    let v = await attemptOnce(m.model, m, schedule, vctx);
+    recordResult(m.model, v.outcome === "ok", Math.round(performance.now() - vt0));
+    if (v.outcome !== "ok" && v.outcome !== "abort"){
+      const alt = candidates(tried.concat([m.model]), profile)[0];
+      if (alt){
+        metaEl.textContent = "J.A.R.V.I.S. · " + alt + " · VERIFYING";
+        m.content = ""; m.reasoning = "";
+        vt0 = performance.now();
+        v = await attemptOnce(alt, m, schedule, vctx);
+        recordResult(alt, v.outcome === "ok", Math.round(performance.now() - vt0));
+        if (v.outcome === "ok" && m.content){ m.verified = true; m.verifier = alt; }
+      }
+    } else if (v.outcome === "ok" && m.content){ m.verified = true; m.verifier = m.model; }
+    if (!m.verified){
       m.content = m.draft; m.reasoning = m.draftReasoning || "";
       m.verifyFailed = true;
       if (v.outcome === "abort") m.halted = true;
@@ -1053,6 +1146,7 @@ async function runCompletion(opts){
   finalizeMsgEl(el, m, idx);
   persistMsgs();
   updateStatus(m);
+  renderCaps();
   if (outcome === "auth"){ toast("Key rejected — opening SYSTEMS.", true); openDrawer(); }
   if (m.err){
     const elc = $("statConn");
@@ -1074,7 +1168,7 @@ function send(){
   attachments = []; renderTray();
   persistMsgs();
   input.value = ""; autosize();
-  runCompletion({ needVision: imgs.length > 0, webQuery: settings.webSearch ? m.content : "" });
+  runCompletion({ needVision: imgs.length > 0, webQuery: settings.webSearch ? m.content : "", text: m.content });
 }
 sendBtn.addEventListener("click", send);
 stopBtn.addEventListener("click", () => { if (controller) controller.abort(); });
@@ -1301,7 +1395,7 @@ function greet(){
   const h = new Date().getHours();
   const part = h < 12 ? "morning" : h < 18 ? "afternoon" : "evening";
   const addr = settings.address || "sir";
-  const bench = settings.model === "auto" ? "AUTO — best live model" : settings.model;
+  const bench = settings.model === "auto" ? "AUTO — task + reliability" : settings.model;
   const link = settings.key
     ? "Neural link is live — speak your mind."
     : "I'll need an API key before I can think out loud — open **SYSTEMS** and paste yours.";

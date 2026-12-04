@@ -73,7 +73,8 @@ header{display:flex; align-items:center; gap:14px; padding:10px 16px;
   border:1px solid var(--line); color:var(--dim); border-radius:2px;}
 .chip.on{color:var(--cyan); border-color:var(--cyan-dim);}
 .chip.off{color:var(--red); border-color:var(--red);}
-.chk{display:flex; align-items:center; gap:5px; font-family:var(--mono); font-size:10px; color:var(--dim); cursor:pointer; margin-left:auto;}
+.chk{display:flex; align-items:center; gap:5px; font-family:var(--mono); font-size:10px; color:var(--dim); cursor:pointer;}
+.chk.first{margin-left:auto;}
 .chk input{accent-color:var(--cyan);}
 #chat{flex:1; overflow-y:auto; padding:22px 16px 12px; scroll-behavior:smooth;}
 #chat::-webkit-scrollbar{width:8px}
@@ -95,6 +96,9 @@ header{display:flex; align-items:center; gap:14px; padding:10px 16px;
 .err-title{font-family:var(--mono); font-size:11px; letter-spacing:2px; color:var(--red); margin-bottom:6px;}
 .err-hint{color:var(--dim); font-size:13px; margin-top:6px;}
 .badge{font-family:var(--mono); font-size:9px; color:var(--amber); letter-spacing:1px;}
+.route-trace{font-family:var(--mono); font-size:9px; letter-spacing:1px; color:var(--dim);
+  margin-top:8px; border-top:1px dashed var(--line); padding-top:6px;}
+.route-note{font-family:var(--mono); font-size:10px; letter-spacing:1px; color:var(--amber);}
 .msg-actions{margin-top:6px; display:flex; gap:6px;}
 .msg-actions button{font-size:9px; padding:3px 8px; border-color:var(--line); color:var(--dim);}
 .msg-actions button:hover{color:var(--cyan); border-color:var(--cyan-dim);}
@@ -168,7 +172,7 @@ input[type=range]{width:100%; accent-color:var(--cyan); margin-top:6px;}
   .brand span,.clock #date{display:none}
   .brand h1{font-size:14px; letter-spacing:3px}
   #modelSel{flex:1; max-width:none; min-width:150px}
-  .chk{margin-left:0}
+  .chk.first{margin-left:0}
   .msg.user .bubble{max-width:95%}
   header{gap:8px; padding:8px 10px}
   .hud-right{gap:5px}
@@ -202,6 +206,7 @@ input[type=range]{width:100%; accent-color:var(--cyan); margin-top:6px;}
   <select id="modelSel"></select>
   <div class="caps" id="caps"></div>
   <button id="syncBtn" title="Fetch live model list from the gateway">SYNC</button>
+  <label class="chk first"><input type="checkbox" id="autoRouteIn"> auto-failover</label>
   <label class="chk"><input type="checkbox" id="showOff"> show offline / non-chat</label>
 </div>
 
@@ -349,14 +354,14 @@ const ROWS = [
 ["kimi-k3.1-pro","Kimi K3.1 Pro","Moonshot AI","r","1M","64K"],
 ["glm-4.7-flash","GLM 4.7 Flash","Zhipu AI","tr","128K","32K"],
 ["glm-5-3-flash","GLM 5 3 Flash","Zhipu AI","vr","1M","64K"],
-["3d-body-pose","3D Body Pose","NVIDIA","","32K","4K"],
-["active-speaker-detection","Active Speaker Detection","NVIDIA","","32K","2K"],
-["background-noise-removal","Background Noise Removal","NVIDIA","","32K","2K"],
-["bevformer","BEVFormer","NVIDIA","","32K","2K"],
-["cosmos3-nano","Cosmos3 Nano","NVIDIA","v","32K","4K"],
+["3d-body-pose","3D Body Pose","NVIDIA","","32K","4K",{chat:false,kind:"task"}],
+["active-speaker-detection","Active Speaker Detection","NVIDIA","","32K","2K",{chat:false,kind:"task"}],
+["background-noise-removal","Background Noise Removal","NVIDIA","","32K","2K",{chat:false,kind:"task"}],
+["bevformer","BEVFormer","NVIDIA","","32K","2K",{chat:false,kind:"task"}],
+["cosmos3-nano","Cosmos3 Nano","NVIDIA","v","32K","4K",{chat:false,kind:"task"}],
 ["ising-calibration-1.5-31b","Ising Calibration 1.5 31B","NVIDIA","","128K","8K"],
-["kumo-relational","Kumo Relational","NVIDIA","","32K","4K"],
-["kumo-tabular","Kumo Tabular","NVIDIA","","32K","4K"],
+["kumo-relational","Kumo Relational","NVIDIA","","32K","4K",{chat:false,kind:"task"}],
+["kumo-tabular","Kumo Tabular","NVIDIA","","32K","4K",{chat:false,kind:"task"}],
 ["laguna-xs-2.1","Laguna XS 2.1","NVIDIA","","128K","8K"],
 ["minimax-m3.1-flash","MiniMax M3.1 Flash","NVIDIA","r","1M","64K"],
 ["mistral-large-4","Mistral Large 4","NVIDIA","","1M","64K"],
@@ -371,13 +376,13 @@ const ROWS = [
 ["nemotron-3.5-lightning","Nemotron 3.5 Lightning","NVIDIA","r","128K","8K"],
 ["nemotron-3.5-rerank-8b","Nemotron 3.5 Rerank 8B","NVIDIA","r","32K","1K",{chat:false,kind:"rerank"}],
 ["nemotron-3.5-super-vl","Nemotron 3.5 Super VL","NVIDIA","vr","128K","8K"],
-["nemotron-safety-guard-8b","Nemotron Safety Guard 8B","NVIDIA","r","128K","4K"],
-["rfd4-proteina","RFD4 Proteina","NVIDIA","","32K","4K"],
+["nemotron-safety-guard-8b","Nemotron Safety Guard 8B","NVIDIA","r","128K","4K",{chat:false,kind:"guard"}],
+["rfd4-proteina","RFD4 Proteina","NVIDIA","","32K","4K",{chat:false,kind:"task"}],
 ["riva-translate-4b","Riva Translate 4B","NVIDIA","","128K","8K"],
-["sparsedrive","SparseDrive","NVIDIA","","32K","2K"],
+["sparsedrive","SparseDrive","NVIDIA","","32K","2K",{chat:false,kind:"task"}],
 ["step-5-preview","Step 5 Preview","NVIDIA","vr","1M","64K"],
-["streampetr","StreamPETR","NVIDIA","","32K","2K"],
-["synthetic-video-detector","Synthetic Video Detector","NVIDIA","","32K","2K"],
+["streampetr","StreamPETR","NVIDIA","","32K","2K",{chat:false,kind:"task"}],
+["synthetic-video-detector","Synthetic Video Detector","NVIDIA","","32K","2K",{chat:false,kind:"task"}],
 ["fish-audio-s2.1-pro-free:free","Fish Audio S2.1 Pro (free)","Audio","","4K","",{chat:false,kind:"speech"}],
 ["heygen-voice-1-turbo:free","HeyGen Voice 1 Turbo (free)","Audio","","4K","",{chat:false,kind:"speech"}],
 ["allam-2-7b","ALLaM 2 7B","Tryflama Specials","","4K","4K"],
@@ -420,9 +425,9 @@ LIMITS — STATE THEM HONESTLY
 You are unflappable, loyal, and quietly proud of a clean answer. The user's time is the resource you guard most carefully.`;
 
 /* ---------- settings + state ---------- */
-const SKEY = "jarvis.settings.v1", MKEY = "jarvis.msgs.v1";
+const SKEY = "jarvis.settings.v1", MKEY = "jarvis.msgs.v1", LKEY = "jarvis.live.v1";
 const DEFAULTS = {
-  key:"", base:((location.protocol === "http:" || location.protocol === "https:") ? location.origin + "/v1" : "https://ai.tryflama.com/v1"), model:"deepseek-v4-pro", address:"sir",
+  key:"", base:((location.protocol === "http:" || location.protocol === "https:") ? location.origin + "/v1" : "https://ai.tryflama.com/v1"), model:"auto", autoRoute:true, address:"sir",
   depth:24, temp:"", reasoning:true, voice:false, voiceURI:"", rate:1.0, showOff:false, prompt:JARVIS_PROMPT
 };
 let settings = Object.assign({}, DEFAULTS);
@@ -430,11 +435,42 @@ try { Object.assign(settings, JSON.parse(localStorage.getItem(SKEY) || "{}")); }
 if ((location.protocol === "http:" || location.protocol === "https:") && /ai\.tryflama\.com/.test(settings.base)){
   settings.base = location.origin + "/v1"; localStorage.setItem(SKEY, JSON.stringify(settings));
 }
+const savedModel = MODELS.find(x => x.id === settings.model);
+if (settings.model !== "auto" && savedModel && !savedModel.chat){
+  settings.model = "auto"; localStorage.setItem(SKEY, JSON.stringify(settings));
+}
 let messages = [];
 try { messages = JSON.parse(localStorage.getItem(MKEY) || "[]"); } catch(e){ messages = []; }
+let live = { ids: [], at: 0 };
+try { Object.assign(live, JSON.parse(localStorage.getItem(LKEY) || "{}")); } catch(e){}
+const cooldowns = {};
 const persistSettings = () => localStorage.setItem(SKEY, JSON.stringify(settings));
 const persistMsgs = () => localStorage.setItem(MKEY, JSON.stringify(messages.slice(-300)));
 const sysPrompt = () => (settings.prompt || JARVIS_PROMPT).replace(/\{address\}/g, settings.address || "sir");
+
+/* ---------- routing ---------- */
+const AUTO_PRIORITY = ["gemini-3-flash-preview","glm-4.7-flash","deepseek-v4.1-flash-1017","gemini-2.5-flash","gpt-oss-120b","qwen3.8-27b","gemini-3.5-flash-lite","gemini-4-hydrogen","kimi-k3.1-pro","mistral-large-4","free","free-ai","particle-1:free","ernie-5.5-flash-preview:free","toolcall:free"];
+function chatCapable(id){
+  const m = MODELS.find(x => x.id === id);
+  if (m) return m.chat && (m.kind === "text" || m.kind === "decision");
+  return !/embed|rerank|tts|whisper|speech|audio|image|banana|pose|detection|noise|bevformer|sparsedrive|streampetr|proteina|kumo|cosmos|detector|guard/i.test(id);
+}
+function liveChatIds(){ return live.ids.filter(chatCapable); }
+function poolIds(){
+  const lc = liveChatIds();
+  if (lc.length) return lc;
+  return MODELS.filter(m => !m.off && m.chat && (m.kind === "text" || m.kind === "decision")).map(m => m.id);
+}
+function candidates(exclude){
+  const now = Date.now();
+  const pool = poolIds().filter(id => exclude.indexOf(id) < 0 && !(cooldowns[id] > now));
+  pool.sort((a,b) => {
+    const pa = AUTO_PRIORITY.indexOf(a), pb = AUTO_PRIORITY.indexOf(b);
+    return (pa < 0 ? 99 : pa) - (pb < 0 ? 99 : pb);
+  });
+  return pool;
+}
+function resolveModel(){ return candidates([])[0] || "gemini-3-flash-preview"; }
 
 /* ---------- dom refs ---------- */
 const chatEl = $("chat"), input = $("input"), reactor = $("reactor");
@@ -453,26 +489,30 @@ setInterval(tick, 1000); tick();
 /* ---------- model selector ---------- */
 function buildModelSelect(){
   modelSel.innerHTML = "";
-  const visible = MODELS.filter(m => settings.showOff || (!m.off && m.chat));
-  if (!visible.some(m => m.id === settings.model)){
-    const cur = MODELS.find(m => m.id === settings.model);
-    if (cur) visible.unshift(cur);
-    else visible.unshift({id:settings.model, name:settings.model, provider:"Current", caps:"", ctx:"?", max:"?", off:false, chat:true, kind:"text"});
+  const ogA = document.createElement("optgroup"); ogA.label = "Routing";
+  const oa = document.createElement("option"); oa.value = "auto"; oa.textContent = "AUTO — best live model";
+  ogA.appendChild(oa); modelSel.appendChild(ogA);
+  const lc = liveChatIds();
+  if (lc.length){
+    const ogL = document.createElement("optgroup"); ogL.label = "Live now (" + lc.length + ")";
+    lc.forEach(id => {
+      const m = MODELS.find(x => x.id === id);
+      const o = document.createElement("option"); o.value = id; o.textContent = m ? m.name : id;
+      ogL.appendChild(o);
+    });
+    modelSel.appendChild(ogL);
   }
+  const visible = MODELS.filter(m => settings.showOff || (!m.off && m.chat));
   const groups = new Map();
-  visible.forEach(m => {
-    if (!groups.has(m.provider)) groups.set(m.provider, []);
-    groups.get(m.provider).push(m);
-  });
+  visible.forEach(m => { if (!groups.has(m.provider)) groups.set(m.provider, []); groups.get(m.provider).push(m); });
   for (const [prov, list] of groups){
-    const og = document.createElement("optgroup");
-    og.label = prov;
+    const og = document.createElement("optgroup"); og.label = prov;
     list.forEach(m => {
-      const o = document.createElement("option");
-      o.value = m.id;
+      const o = document.createElement("option"); o.value = m.id;
       let suffix = "";
       if (m.off) suffix = " · offline";
       else if (!m.chat) suffix = " · " + m.kind;
+      else if (live.ids.length && live.ids.indexOf(m.id) < 0) suffix = " · not live";
       o.textContent = m.name + suffix;
       o.disabled = (m.off || !m.chat) && m.id !== settings.model;
       og.appendChild(o);
@@ -480,6 +520,7 @@ function buildModelSelect(){
     modelSel.appendChild(og);
   }
   modelSel.value = settings.model;
+  if (modelSel.value !== settings.model){ settings.model = "auto"; persistSettings(); modelSel.value = "auto"; }
 }
 function renderCaps(){
   const m = MODELS.find(x => x.id === settings.model);
@@ -490,6 +531,12 @@ function renderCaps(){
     s.textContent = label;
     capsEl.appendChild(s);
   };
+  if (settings.model === "auto"){
+    chip("AUTO", true);
+    chip("LIVE " + liveChatIds().length, live.ids.length > 0);
+    chip("FAILOVER " + (settings.autoRoute ? "ON" : "OFF"), settings.autoRoute);
+    return;
+  }
   if (!m){ chip("CUSTOM ID", true); return; }
   chip("VISION", m.caps.includes("v"));
   chip("TOOLS", m.caps.includes("t"));
@@ -497,6 +544,7 @@ function renderCaps(){
   chip("CTX " + m.ctx, true);
   if (m.max) chip("OUT " + m.max, true);
   if (m.kind !== "text") chip(m.kind.toUpperCase(), true);
+  if (live.ids.length) chip(live.ids.indexOf(m.id) >= 0 ? "LIVE" : "NOT LIVE", live.ids.indexOf(m.id) >= 0 ? true : "off");
   if (m.off) chip("OFFLINE", "off");
 }
 modelSel.addEventListener("change", () => {
@@ -507,6 +555,11 @@ $("showOff").checked = settings.showOff;
 $("showOff").addEventListener("change", e => {
   settings.showOff = e.target.checked;
   persistSettings(); buildModelSelect();
+});
+$("autoRouteIn").checked = settings.autoRoute;
+$("autoRouteIn").addEventListener("change", e => {
+  settings.autoRoute = e.target.checked;
+  persistSettings(); renderCaps();
 });
 
 /* ---------- markdown ---------- */
@@ -591,9 +644,9 @@ function appendMsgEl(m, idx){
   return wrap;
 }
 function hintFor(err){
-  if (/HTTP 401|HTTP 403/.test(err)) return "Key rejected — open SYSTEMS and check the API key.";
-  if (/HTTP 404/.test(err)) return "Endpoint or model not found — check the Base URL, or press SYNC and pick another model.";
-  if (/HTTP 429/.test(err)) return "Rate limited upstream — wait a beat and retry.";
+  if (/HTTP 401|HTTP 403/.test(err)) return "Key invalid or revoked — generate a fresh key at ai.tryflama.com, then SYSTEMS → paste → SAVE.";
+  if (/HTTP 404/.test(err)) return "Model or endpoint not found — press SYNC to refresh the live catalog, or leave MODEL on AUTO.";
+  if (/HTTP 429/.test(err)) return "Rate limited upstream — AUTO already tried alternatives; wait a beat and retry.";
   if (/HTTP 5\d\d/.test(err)) return "Upstream fault at the gateway — retry, or switch model.";
   if (/Failed to fetch|NetworkError|TypeError/i.test(err)) return "Network or CORS block — check connectivity, or point the Base URL at a proxy you control.";
   return "Retry, or switch model.";
@@ -603,6 +656,11 @@ function finalizeMsgEl(el, m, idx){
   const bubble = el.querySelector(".bubble");
   const mdEl = el.querySelector(".md");
   let html = (m.reasoning ? thinkHtml(m.reasoning) : "") + renderMarkdown(m.content || "");
+  if (m.attempts && m.attempts.length){
+    const parts = m.attempts.map(a => escapeHtml(a.model) + " [" + escapeHtml(a.why) + "]");
+    if (!m.err) parts.push(escapeHtml(m.model) + " [OK]");
+    html += '<div class="route-trace">ROUTE ' + parts.join(" → ") + "</div>";
+  }
   if (m.halted) html += '<div class="badge">· TRANSMISSION HALTED</div>';
   if (m.err){
     bubble.classList.add("error");
@@ -647,7 +705,7 @@ function updateConn(){
   el.className = settings.key ? "ok" : "bad";
 }
 function updateStatus(m){
-  $("statModel").textContent = settings.model;
+  $("statModel").textContent = settings.model === "auto" ? ((m && m.model) || "AUTO") : settings.model;
   if (m && m.usage){
     const u = m.usage;
     $("statUsage").textContent = "IN " + fmtTok(u.prompt_tokens) + " / OUT " + fmtTok(u.completion_tokens) + " / TOT " + fmtTok(u.total_tokens);
@@ -656,7 +714,7 @@ function updateStatus(m){
   updateConn();
 }
 
-/* ---------- completion (SSE streaming) ---------- */
+/* ---------- completion (SSE streaming + auto-failover) ---------- */
 let busy = false, controller = null;
 function setBusy(b){
   busy = b;
@@ -671,24 +729,9 @@ function buildContext(){
     .map(m => ({ role:m.role, content:m.content }));
   return [{ role:"system", content:sysPrompt() }].concat(hist);
 }
-async function runCompletion(){
-  const m = { role:"assistant", content:"", reasoning:"", model:settings.model, ts:Date.now() };
-  messages.push(m);
-  const idx = messages.length - 1;
-  const el = appendMsgEl(m, idx);
-  const mdEl = el.querySelector(".md");
-  setBusy(true);
-  const t0 = performance.now();
-  controller = new AbortController();
-  let pending = false;
-  const paint = () => {
-    pending = false;
-    mdEl.innerHTML = (m.reasoning ? thinkHtml(m.reasoning) : "") + renderMarkdown(m.content) + '<span class="cursor"></span>';
-    scrollDown(false);
-  };
-  const schedule = () => { if (!pending){ pending = true; requestAnimationFrame(paint); } };
+async function attemptOnce(model, m, schedule){
   try {
-    const payload = { model:settings.model, messages:buildContext(), stream:true };
+    const payload = { model:model, messages:buildContext(), stream:true };
     if (!settings.reasoning) payload.enable_thinking = false;
     const tv = parseFloat(settings.temp);
     if (!isNaN(tv) && tv >= 0 && tv <= 2) payload.temperature = tv;
@@ -705,7 +748,10 @@ async function runCompletion(){
         try { const j = JSON.parse(t); detail = (j.error && (j.error.message || j.error)) || j.message || t; }
         catch(e){ detail = t; }
       } catch(e){}
-      throw new Error("HTTP " + res.status + " — " + String(detail).slice(0, 300));
+      const err = "HTTP " + res.status + " — " + String(detail).slice(0, 300);
+      if (res.status === 401 || res.status === 403) return { outcome:"auth", err:err, why:String(res.status), code:res.status };
+      if (res.status === 404 || res.status === 429 || res.status >= 500) return { outcome:"retry", err:err, why:String(res.status), code:res.status };
+      return { outcome:"fatal", err:err, why:String(res.status), code:res.status };
     }
     const ct = (res.headers.get("content-type") || "").toLowerCase();
     if (ct.includes("application/json")){
@@ -747,24 +793,63 @@ async function runCompletion(){
         } catch(e){}
       }
     }
-    m.ms = Math.round(performance.now() - t0);
-    if (!m.content && !m.reasoning) throw new Error("Empty response — the model returned no content.");
+    if (!m.content && !m.reasoning) return { outcome:"retry", err:"Empty response — the model returned no content.", why:"empty", code:0 };
+    return { outcome:"ok" };
   } catch(e){
-    if (e.name === "AbortError") m.halted = true;
-    else m.err = e.message || String(e);
-  } finally {
-    setBusy(false);
-    controller = null;
-    finalizeMsgEl(el, m, idx);
-    persistMsgs();
-    updateStatus(m);
-    if (m.err){
-      const elc = $("statConn");
-      elc.textContent = "FAULT"; elc.className = "bad";
-      setTimeout(updateConn, 4000);
-    }
-    if (!m.err && !m.halted && m.content) speak(m.content);
+    if (e.name === "AbortError") return { outcome:"abort" };
+    return { outcome:"fatal", err:e.message || String(e), why:"network" };
   }
+}
+async function runCompletion(){
+  const m = { role:"assistant", content:"", reasoning:"", model:"", ts:Date.now(), attempts:[] };
+  messages.push(m);
+  const idx = messages.length - 1;
+  const el = appendMsgEl(m, idx);
+  const mdEl = el.querySelector(".md");
+  const metaEl = el.querySelector(".meta");
+  setBusy(true);
+  const t0 = performance.now();
+  controller = new AbortController();
+  let pending = false;
+  const paint = () => {
+    pending = false;
+    mdEl.innerHTML = (m.reasoning ? thinkHtml(m.reasoning) : "") + renderMarkdown(m.content) + '<span class="cursor"></span>';
+    scrollDown(false);
+  };
+  const schedule = () => { if (!pending){ pending = true; requestAnimationFrame(paint); } };
+  const maxTries = settings.autoRoute ? 3 : 1;
+  const tried = [];
+  let lastErr = "", outcome = "retry";
+  for (let attempt = 0; attempt < maxTries; attempt++){
+    let model;
+    if (attempt === 0 && settings.model !== "auto") model = settings.model;
+    else model = candidates(tried)[0] || resolveModel();
+    tried.push(model);
+    m.model = model; m.content = ""; m.reasoning = "";
+    metaEl.textContent = "J.A.R.V.I.S. · " + model + " · " + timeStr(m.ts) + (attempt ? " · REROUTE " + attempt : "");
+    if (attempt) mdEl.innerHTML = '<div class="route-note">REROUTING — trying ' + escapeHtml(model) + '…</div>';
+    const r = await attemptOnce(model, m, schedule);
+    outcome = r.outcome;
+    if (outcome === "ok" || outcome === "abort" || outcome === "auth" || outcome === "fatal"){ lastErr = r.err || ""; break; }
+    lastErr = r.err || "unknown fault";
+    m.attempts.push({ model:model, why:r.why || "fault" });
+    if (r.code === 429) cooldowns[model] = Date.now() + 60000;
+  }
+  m.ms = Math.round(performance.now() - t0);
+  if (outcome === "abort") m.halted = true;
+  else if (outcome !== "ok") m.err = lastErr;
+  setBusy(false);
+  controller = null;
+  finalizeMsgEl(el, m, idx);
+  persistMsgs();
+  updateStatus(m);
+  if (outcome === "auth"){ toast("Key rejected — opening SYSTEMS.", true); openDrawer(); }
+  if (m.err){
+    const elc = $("statConn");
+    elc.textContent = "FAULT"; elc.className = "bad";
+    setTimeout(updateConn, 4000);
+  }
+  if (outcome === "ok" && m.content) speak(m.content);
 }
 function send(){
   const text = input.value.trim();
@@ -928,6 +1013,7 @@ $("saveBtn").addEventListener("click", () => {
   persistSettings(); refreshVoiceBtn(); updateConn(); renderCaps();
   toast("Systems updated.");
   closeDrawer();
+  if (settings.key) syncModels(true);
 });
 $("resetPrompt").addEventListener("click", () => { $("promptIn").value = JARVIS_PROMPT; });
 $("exportBtn").addEventListener("click", () => {
@@ -956,8 +1042,8 @@ $("newBtn").addEventListener("click", newChat);
 $("clearBtn").addEventListener("click", () => { newChat(); closeDrawer(); });
 
 /* ---------- live catalog sync ---------- */
-$("syncBtn").addEventListener("click", async () => {
-  if (!settings.key){ toast("Add your API key first.", true); openDrawer(); return; }
+async function syncModels(silent){
+  if (!settings.key){ if (!silent){ toast("Add your API key first.", true); openDrawer(); } return; }
   const btn = $("syncBtn");
   btn.disabled = true; btn.textContent = "SYNCING";
   try {
@@ -966,35 +1052,43 @@ $("syncBtn").addEventListener("click", async () => {
     const j = await res.json();
     const list = (j.data || j.models || []).map(x => typeof x === "string" ? x : x.id).filter(Boolean);
     if (!list.length) throw new Error("no models in response");
+    live = { ids:list, at:Date.now() };
+    localStorage.setItem(LKEY, JSON.stringify(live));
     const known = new Set(MODELS.map(m => m.id));
-    const live = new Set(list);
     let added = 0, revived = 0;
-    MODELS.forEach(m => { if (m.off && live.has(m.id)){ m.off = false; revived++; } });
+    const liveSet = new Set(list);
+    MODELS.forEach(m => { if (m.off && liveSet.has(m.id)){ m.off = false; revived++; } });
     list.forEach(id => {
       if (!known.has(id)){
         MODELS.push({ id, name:id, provider:"Live catalog", caps:"", ctx:"?", max:"?", off:false, chat:true, kind:"text" });
         added++;
       }
     });
+    if (settings.model !== "auto" && list.indexOf(settings.model) < 0){
+      settings.model = "auto"; persistSettings();
+      if (!silent) toast("That model isn't live — AUTO engaged.");
+    }
     buildModelSelect(); renderCaps();
-    toast("Catalog synced — " + list.length + " live, " + added + " new, " + revived + " revived.");
+    if (!silent) toast("Catalog synced — " + list.length + " live, " + added + " new, " + revived + " revived.");
   } catch(e){
-    toast("Sync failed: " + e.message, true);
+    if (!silent) toast("Sync failed: " + e.message, true);
   } finally {
     btn.disabled = false; btn.textContent = "SYNC";
   }
-});
+}
+$("syncBtn").addEventListener("click", () => syncModels(false));
 
 /* ---------- greeting + boot ---------- */
 function greet(){
   const h = new Date().getHours();
   const part = h < 12 ? "morning" : h < 18 ? "afternoon" : "evening";
   const addr = settings.address || "sir";
+  const bench = settings.model === "auto" ? "AUTO — best live model" : settings.model;
   const link = settings.key
     ? "Neural link is live — speak your mind."
     : "I'll need an API key before I can think out loud — open **SYSTEMS** and paste yours.";
   const content = "Good " + part + ", " + addr + ". All systems nominal. " + link +
-    "\n\nModel on the bench: **" + settings.model + "**. Ask for briefings, analysis, code, or a second opinion — I'll keep it precise.";
+    "\n\nModel on the bench: **" + bench + "**. Ask for briefings, analysis, code, or a second opinion — I'll keep it precise.";
   const m = { role:"assistant", content, local:true, model:settings.model, ts:Date.now() };
   messages.push(m);
   const el = appendMsgEl(m, messages.length - 1);
@@ -1039,6 +1133,7 @@ updateStatus(messages.slice().reverse().find(m => m.usage) || null);
 updateConn();
 autosize();
 boot();
+if (settings.key && Date.now() - live.at > 600000) syncModels(true);
 </script>
 </body>
 </html>
